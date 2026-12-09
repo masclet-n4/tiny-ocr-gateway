@@ -48,7 +48,10 @@
             <div>
               <label for="schema-input" class="text-sm font-semibold text-slate-900">2. Añade un JSON Schema</label>
               <p id="schema-help" class="mt-1 text-sm leading-5 text-slate-600">
-                El texto del PDF se enviará a OpenRouter para generar el JSON.
+                El texto del PDF se enviará a OpenRouter para generar el JSON. Cada propiedad de
+                <code>properties</code> debe figurar también en <code>required</code>, y cada objeto debe
+                incluir <code>"additionalProperties": false</code> (si un campo puede no existir, usa
+                <code>"type": ["string", "null"]</code> en vez de quitarlo de <code>required</code>).
               </p>
             </div>
 
@@ -65,6 +68,22 @@
               placeholder='{"type":"object","properties":{"campo":{"type":"string"}},"required":["campo"],"additionalProperties":false}'
               @input="onSchemaInput"
             />
+
+            <details class="rounded-xl border border-slate-200 bg-slate-50 px-3">
+              <summary class="min-h-10 cursor-pointer py-2 text-sm font-semibold text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-700">
+                ¿Pides el schema a otra IA? Copia estas instrucciones
+              </summary>
+              <div class="space-y-2 pb-3">
+                <pre class="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-white p-3 font-mono text-xs leading-5 text-slate-800">{{ schemaPromptHint }}</pre>
+                <button
+                  type="button"
+                  class="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold text-blue-700 ring-1 ring-slate-300 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700"
+                  @click="copySchemaPrompt"
+                >
+                  {{ schemaPromptCopied ? 'Copiado' : 'Copiar instrucciones' }}
+                </button>
+              </div>
+            </details>
 
             <div class="flex flex-wrap items-center gap-3">
               <input
@@ -188,6 +207,14 @@ import { useDocumentJob } from '@/composables/useDocumentJob'
 import DropZone from '@/components/DropZone.vue'
 
 const MAX_SCHEMA_BYTES = 512 * 1024
+const schemaPromptHint = `Genera el JSON Schema en modo estricto compatible con OpenAI/Azure structured outputs, cumpliendo exactamente esto:
+- Todo objeto ("type": "object") debe incluir "additionalProperties": false.
+- El array "required" de cada objeto debe contener TODAS las claves definidas en su "properties", sin excepción.
+- Si un campo es opcional o puede no aparecer en el documento, no lo quites de "required": pon "type": ["string", "null"] (o el tipo que corresponda + "null") para permitir que el modelo devuelva null.
+- Aplica estas mismas reglas de forma recursiva en objetos anidados, items de arrays, y cualquier $defs/definitions.
+- No uses $ref a URLs externas; todo el schema debe ser autocontenido.
+- Devúelveme solo el JSON del schema, sin explicaciones.`
+const schemaPromptCopied = ref(false)
 const file = ref<File | null>(null)
 const mode = ref<Operation>('ocr')
 const schemaText = ref('')
@@ -294,6 +321,16 @@ async function copyJobId() {
     copied.value = true
   } catch {
     copied.value = false
+  }
+}
+
+async function copySchemaPrompt() {
+  try {
+    await navigator.clipboard.writeText(schemaPromptHint)
+    schemaPromptCopied.value = true
+    setTimeout(() => { schemaPromptCopied.value = false }, 2000)
+  } catch {
+    schemaPromptCopied.value = false
   }
 }
 
